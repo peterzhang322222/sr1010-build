@@ -53,6 +53,17 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Import cnjn/zte-mesh packages
+        working-directory: zwrt
+        run: |
+          git clone --depth 1 https://github.com/cnjn/zte-mesh.git /tmp/zte-mesh
+          mkdir -p package/custom
+          cp -r /tmp/zte-mesh/openwrt/zte-mesh package/custom/
+          cp -r /tmp/zte-mesh/openwrt/zte-mesh-launcher package/custom/
+          cp -r /tmp/zte-mesh/openwrt/luci-app-zte-mesh package/custom/
+          rm -rf /tmp/zte-mesh
+          ls -la package/custom/
+
       - name: Configure zte_zxslc-sr1010 (Dual-Slot)
         working-directory: zwrt
         run: |
@@ -113,6 +124,14 @@ jobs:
           CONFIG_PACKAGE_curl=y
           CONFIG_PACKAGE_iperf3=y
           CONFIG_PACKAGE_htop=y
+
+          # Kernel deps for cnjn/zte-mesh + build zte-mesh as standalone APKs (=m)
+          CONFIG_PACKAGE_kmod-veth=y
+          CONFIG_PACKAGE_kmod-sched-core=y
+          CONFIG_PACKAGE_zte-mesh=m
+          CONFIG_PACKAGE_zte-mesh-launcher=m
+          CONFIG_PACKAGE_luci-app-zte-mesh=m
+          CONFIG_PACKAGE_luci-i18n-zte-mesh-zh-cn=m
           EOF
 
           # Bake default LAN IP (10.10.0.1/24), timezone, and hostname into firmware
@@ -158,6 +177,7 @@ jobs:
         run: |
           mkdir -p release_files
           cp -v zwrt/bin/targets/zte/zx279133/*sr1010* release_files/
+          find zwrt/bin/packages zwrt/bin/targets -type f \( -name '*zte-mesh*.apk' -o -name 'kmod-veth*.apk' \) -exec cp -v {} release_files/ \; || true
           cp -v selected-packages.txt release_files/packages-selected.txt
           cat > release_files/BUILD_INFO.txt <<EOF
           Upstream: fxfall/ZWRT next @ ${ZWRT_SHA} (${ZWRT_SHA_FULL})
