@@ -1,0 +1,168 @@
+name: Build ZWRT SR1010 (Dual-Slot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "fxfall/ZWRT ref to build (branch, tag or commit)"
+        required: false
+        default: "next"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build zte_zxslc-sr1010
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Maximize build space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost
+          sudo docker image prune -af || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch \
+            pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync \
+            scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
+
+      - name: Clone fxfall/ZWRT (${{ inputs.ref || 'next' }})
+        run: |
+          REF="${{ inputs.ref || 'next' }}"
+          git clone --depth 1 --branch "$REF" https://github.com/fxfall/ZWRT.git zwrt
+          cd zwrt
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+          COMMIT_FULL=$(git rev-parse HEAD)
+          echo "ZWRT_SHA=$COMMIT_SHA" >> "$GITHUB_ENV"
+          echo "ZWRT_SHA_FULL=$COMMIT_FULL" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)" >> "$GITHUB_ENV"
+          echo "Upstream commit: $COMMIT_FULL"
+
+      - name: Update & install feeds
+        working-directory: zwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure zte_zxslc-sr1010 (Dual-Slot)
+        working-directory: zwrt
+        run: |
+          cat > .config <<'EOF'
+          CONFIG_TARGET_zte=y
+          CONFIG_TARGET_zte_zx279133=y
+          CONFIG_TARGET_zte_zx279133_DEVICE_zte_zxslc-sr1010=y
+
+          # Core firewall4 & dual-slot switching
+          CONFIG_PACKAGE_firewall4=y
+          # CONFIG_PACKAGE_firewall is not set
+          CONFIG_PACKAGE_zte-fwslot=y
+          CONFIG_PACKAGE_luci-app-zte-fwslot=y
+          CONFIG_PACKAGE_luci-i18n-zte-fwslot-zh-cn=y
+
+          # IPTV (ZWRT built-in msd/rtp2httpd engine + LuCI)
+          CONFIG_PACKAGE_luci-app-zte-iptv=y
+          CONFIG_PACKAGE_luci-i18n-zte-iptv-zh-cn=y
+          CONFIG_PACKAGE_zte-iptv-msd=y
+          CONFIG_PACKAGE_zte-iptv-omcproxy=y
+
+          # PassWall (Xray-core only; natively supports Shadowsocks-2022 without Rust toolchain)
+          CONFIG_PACKAGE_luci-app-passwall=y
+          CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Haproxy is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Hysteria is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_NaiveProxy is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadow_TLS is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Simple_Obfs is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SingBox is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geoview is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Plugin is not set
+          # CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray_Plugin is not set
+          CONFIG_PACKAGE_kmod-nft-tproxy=y
+          CONFIG_PACKAGE_kmod-nft-socket=y
+
+          # Native WireGuard + DDNS (Cloudflare) + WOL + lightweight adblock
+          CONFIG_PACKAGE_kmod-wireguard=y
+          CONFIG_PACKAGE_wireguard-tools=y
+          CONFIG_PACKAGE_luci-proto-wireguard=y
+          CONFIG_PACKAGE_luci-app-ddns=y
+          CONFIG_PACKAGE_luci-i18n-ddns-zh-cn=y
+          CONFIG_PACKAGE_ddns-scripts-cloudflare=y
+          CONFIG_PACKAGE_luci-app-wol=y
+          CONFIG_PACKAGE_luci-i18n-wol-zh-cn=y
+          CONFIG_PACKAGE_luci-app-adblock-fast=y
+          CONFIG_PACKAGE_luci-i18n-adblock-fast-zh-cn=y
+
+          # Utilities & diagnostics
+          CONFIG_PACKAGE_luci-app-ttyd=y
+          CONFIG_PACKAGE_luci-i18n-ttyd-zh-cn=y
+          CONFIG_PACKAGE_luci-app-upnp=y
+          CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_iperf3=y
+          CONFIG_PACKAGE_htop=y
+          EOF
+          make defconfig
+          echo "=== Selected packages check ==="
+          for p in zte-fwslot luci-app-zte-fwslot luci-app-zte-iptv zte-iptv-msd zte-iptv-omcproxy luci-app-passwall luci-app-passwall_INCLUDE_Xray xray-core kmod-nft-tproxy kmod-nft-socket kmod-wireguard wireguard-tools luci-proto-wireguard luci-app-ddns ddns-scripts-cloudflare luci-app-wol luci-app-adblock-fast luci-app-ttyd; do
+            if grep -q "^CONFIG_PACKAGE_${p}=y" .config; then
+              echo "[OK] $p=y"
+            else
+              echo "[WARN] $p NOT selected"
+              grep -E "PACKAGE_${p}( |_|=)" .config | head -3 || true
+            fi
+          done
+          grep -E '^CONFIG_PACKAGE_.*=y' .config | sed 's/^CONFIG_PACKAGE_//; s/=y$//' | sort > ../selected-packages.txt
+          echo "Total selected packages: $(wc -l < ../selected-packages.txt)"
+
+      - name: Download packages
+        working-directory: zwrt
+        run: |
+          make download -j$(nproc)
+          find dl -size -1024c -exec ls -l {} \;
+
+      - name: Compile firmware
+        working-directory: zwrt
+        run: make -j$(nproc) || make -j1 V=s
+
+      - name: Collect artifacts & checksums
+        run: |
+          mkdir -p release_files
+          cp -v zwrt/bin/targets/zte/zx279133/*sr1010* release_files/
+          cp -v selected-packages.txt release_files/packages-selected.txt
+          cat > release_files/BUILD_INFO.txt <<EOF
+          Upstream: fxfall/ZWRT next @ ${ZWRT_SHA} (${ZWRT_SHA_FULL})
+          Target: zte/zx279133 / zte_zxslc-sr1010 (Dual-Slot)
+          Build time: ${BUILD_DATE} Asia/Shanghai
+          Workflow run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EOF
+          (cd release_files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh release_files/
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-sr1010-${{ env.ZWRT_SHA }}-${{ env.BUILD_DATE }}
+          path: release_files/
+          retention-days: 30
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="sr1010-${BUILD_DATE}-${ZWRT_SHA}"
+          gh release create "$TAG" release_files/* \
+            --title "ZWRT SR1010 Dual-Slot (${ZWRT_SHA} / ${BUILD_DATE})" \
+            --notes "Built from \`fxfall/ZWRT@next\` (\`${ZWRT_SHA_FULL}\`).\n\nTarget: \`zte_zxslc-sr1010\` (Dual-Slot, web flashable, supports \`zte-fwslot\` rollback).\n\nIncluded: PassWall (Xray-core), WireGuard, DDNS (Cloudflare), WOL, adblock-fast, zte-iptv-msd (rtp2httpd compatible), ttyd, UPnP."
