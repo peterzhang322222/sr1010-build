@@ -181,5 +181,6 @@ jobs:
         run: |
           TAG="sr1010-${BUILD_DATE}-${ZWRT_SHA}"
           gh release create "$TAG" release_files/* \
+            --repo "${{ github.repository }}" \
             --title "ZWRT SR1010 Dual-Slot (${ZWRT_SHA} / ${BUILD_DATE})" \
             --notes "Built from \`fxfall/ZWRT@next\` (\`${ZWRT_SHA_FULL}\`).\n\nTarget: \`zte_zxslc-sr1010\` (Dual-Slot, web flashable, supports \`zte-fwslot\` rollback).\n\nIncluded: PassWall (Xray-core), WireGuard, DDNS (Cloudflare), WOL, adblock-fast, zte-iptv-msd (rtp2httpd compatible), ttyd, UPnP."
