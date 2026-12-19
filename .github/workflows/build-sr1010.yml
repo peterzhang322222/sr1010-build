@@ -114,6 +114,23 @@ jobs:
           CONFIG_PACKAGE_iperf3=y
           CONFIG_PACKAGE_htop=y
           EOF
+
+          # Bake default LAN IP (10.10.0.1/24), timezone, and hostname into firmware
+          sed -i 's/192\.168\.1\.1/10.10.0.1/g' package/base-files/files/bin/config_generate || true
+          mkdir -p files/etc/uci-defaults
+          cat > files/etc/uci-defaults/99-custom-home-network <<'UCIEOF'
+          #!/bin/sh
+          uci set network.lan.ipaddr='10.10.0.1'
+          uci set network.lan.netmask='255.255.255.0'
+          uci set system.@system[0].hostname='ZWRT-SR1010'
+          uci set system.@system[0].zonename='Asia/Shanghai'
+          uci set system.@system[0].timezone='CST-8'
+          uci commit network
+          uci commit system
+          exit 0
+          UCIEOF
+          chmod +x files/etc/uci-defaults/99-custom-home-network
+
           make defconfig
           echo "=== Selected packages check ==="
           for p in zte-fwslot luci-app-zte-fwslot luci-app-zte-iptv zte-iptv-msd zte-iptv-omcproxy luci-app-passwall luci-app-passwall_INCLUDE_Xray xray-core kmod-nft-tproxy kmod-nft-socket kmod-wireguard wireguard-tools luci-proto-wireguard luci-app-ddns ddns-scripts-cloudflare luci-app-wol luci-app-adblock-fast luci-app-ttyd; do
