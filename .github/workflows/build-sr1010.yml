@@ -125,13 +125,17 @@ jobs:
           CONFIG_PACKAGE_iperf3=y
           CONFIG_PACKAGE_htop=y
 
-          # Kernel deps for cnjn/zte-mesh + build zte-mesh as standalone APKs (=m)
+          # Kernel deps for cnjn/zte-mesh + build zte-mesh & native zmesh/zte-ops/zte-ip6-mtu as standalone APKs (=m)
           CONFIG_PACKAGE_kmod-veth=y
           CONFIG_PACKAGE_kmod-sched-core=y
           CONFIG_PACKAGE_zte-mesh=m
           CONFIG_PACKAGE_zte-mesh-launcher=m
           CONFIG_PACKAGE_luci-app-zte-mesh=m
           CONFIG_PACKAGE_luci-i18n-zte-mesh-zh-cn=m
+          CONFIG_PACKAGE_zmesh=m
+          CONFIG_PACKAGE_luci-app-zmesh=m
+          CONFIG_PACKAGE_zte-ops=m
+          CONFIG_PACKAGE_zte-ip6-mtu=m
           EOF
 
           # Bake default LAN IP (10.10.0.1/24), timezone, and hostname into firmware
@@ -177,7 +181,7 @@ jobs:
         run: |
           mkdir -p release_files
           cp -v zwrt/bin/targets/zte/zx279133/*sr1010* release_files/
-          find zwrt/bin/packages zwrt/bin/targets -type f \( -name '*zte-mesh*.apk' -o -name 'kmod-veth*.apk' \) -exec cp -v {} release_files/ \; || true
+          find zwrt/bin/packages zwrt/bin/targets -type f \( -name '*zte-mesh*.apk' -o -name '*zmesh*.apk' -o -name 'zte-ops*.apk' -o -name 'zte-ip6-mtu*.apk' -o -name 'kmod-veth*.apk' \) -exec cp -v {} release_files/ \; || true
           cp -v selected-packages.txt release_files/packages-selected.txt
           cat > release_files/BUILD_INFO.txt <<EOF
           Upstream: fxfall/ZWRT next @ ${ZWRT_SHA} (${ZWRT_SHA_FULL})
